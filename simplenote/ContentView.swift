@@ -40,6 +40,7 @@ struct ContentView: View {
         openFiles.first { $0.id == activeFileID }
     }
 
+    /// 权威写盘：以 openFiles[index].content 为准，text 仅作为其镜像同步进来。
     private func flushCurrentFile() {
         guard let index = openFiles.firstIndex(where: { $0.id == activeFileID }) else { return }
         openFiles[index].content = text
@@ -47,11 +48,6 @@ struct ContentView: View {
         openFiles[index].cursorPosition = currentCursorPosition
 
         let file = openFiles[index]
-        guard FileManager.default.fileExists(atPath: file.url.path) else {
-            removeActiveFileAndAdvance()
-            return
-        }
-
         let id = file.id
         let url = file.url
         let content = openFiles[index].content
@@ -60,8 +56,16 @@ struct ContentView: View {
         Persistence.save(files: openFiles, activeID: activeFileID)
 
         Task.detached(priority: .utility) {
+            // 必须在后台队列申请安全作用域权限，才能操作外部文件
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            
+            // 在有权限的情况下再检查文件是否存在，如果真被删了/移除了才移出列表
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                await MainActor.run { removeActiveFileAndAdvance() }
+                return
+            }
+
             do {
                 try content.write(to: url, atomically: true, encoding: .utf8)
                 let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
@@ -102,22 +106,6 @@ struct ContentView: View {
 
     private func switchTo(_ file: OpenedFile) {
         flushCurrentFile()
-        if !FileManager.default.fileExists(atPath: file.url.path) {
-            openFiles.removeAll { $0.id == file.id }
-            if let next = openFiles.first {
-                activeFileID = next.id
-                text = next.content
-                currentCursorPosition = next.cursorPosition
-                restoreCursorRequest = next.cursorPosition
-            } else {
-                activeFileID = nil
-                text = ""
-                currentCursorPosition = 0
-                restoreCursorRequest = nil
-            }
-            Persistence.save(files: openFiles, activeID: activeFileID)
-            return
-        }
 
         guard let index = openFiles.firstIndex(where: { $0.id == file.id }) else { return }
         let previousAccess = openFiles[index].lastAccessedAt
@@ -127,7 +115,6 @@ struct ContentView: View {
         restoreCursorRequest = openFiles[index].cursorPosition
         openFiles[index].lastAccessedAt = Date()
 
-        // 10 分钟内打开过的文件：切过去自动跳光标并弹键盘
         if let last = previousAccess, Date().timeIntervalSince(last) < 600 {
             DispatchQueue.main.async {
                 textViewRef?.becomeFirstResponder()
@@ -135,6 +122,7 @@ struct ContentView: View {
         }
         Persistence.save(files: openFiles, activeID: activeFileID)
     }
+
     private func closeActiveFile() {
         guard let id = activeFileID else { return }
         flushCurrentFile()
@@ -203,6 +191,11 @@ struct ContentView: View {
     private func checkExternalModificationForActiveFile() {
         guard let index = openFiles.firstIndex(where: { $0.id == activeFileID }) else { return }
         let file = openFiles[index]
+        
+        // 同样，检查前先申请权限
+        let accessed = file.url.startAccessingSecurityScopedResource()
+        defer { if accessed { file.url.stopAccessingSecurityScopedResource() } }
+
         guard FileManager.default.fileExists(atPath: file.url.path) else {
             removeActiveFileAndAdvance()
             return

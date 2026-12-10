@@ -21,7 +21,6 @@ enum Persistence {
             return ([], nil)
         }
 
-        // 不可达（解析失败 / 路径变更 / 文件不存在）的文件直接丢弃，不进列表。
         let resolvedFiles: [OpenedFile] = storedFiles.compactMap { file -> OpenedFile? in
             var isStale = false
             guard let url = try? URL(
@@ -29,10 +28,19 @@ enum Persistence {
                 options: .withoutUI,
                 relativeTo: nil,
                 bookmarkDataIsStale: &isStale
-            ), FileManager.default.fileExists(atPath: url.path) else {
+            ) else {
                 return nil
             }
-            // 路径变更（被移动）视为不可达
+
+            // 关键修复：在检查文件是否存在前，必须先申请安全作用域权限，否则在真机上会因为没权限而误判
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                return nil
+            }
+            
+            // 路径变更（被移动）也视为不可达
             guard url.path == file.url.path else {
                 return nil
             }
