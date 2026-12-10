@@ -85,7 +85,7 @@ struct MarkdownTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UITextView, context: Context) {
-        if uiView.text != text && uiView.text.isEmpty && !text.isEmpty {
+        if uiView.text != text {
             uiView.text = text
         }
     }

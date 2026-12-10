@@ -8,8 +8,6 @@ struct OpenedFile: Identifiable, Codable, Equatable {
     var bookmark: Data
     var content: String
     var isDirty: Bool = false
-    var cursorPosition: Int = 0
-    var lastAccessTime: Date = Date()
 }
 
 struct TextDocument: FileDocument {

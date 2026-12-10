@@ -56,47 +56,11 @@ struct ContentView: View {
 
     private func switchTo(_ file: OpenedFile) {
         debounceTask?.cancel()
-        
-        // 1. 保存当前文件的光标位置和时间
-        if let index = openFiles.firstIndex(where: { $0.id == activeFileID }) {
-            openFiles[index].content = text
-            // 直接读取原生属性
-            openFiles[index].cursorPosition = textViewRef?.selectedRange.location ?? 0
-            openFiles[index].lastAccessTime = Date()
-        }
-        
         flushCurrentFile()
-        
-        // 2. 切换当前文件 ID 和文本
         activeFileID = file.id
         text = file.content
-        
-        // 3. 恢复光标（延迟一帧等 Text 更新完毕）
-        DispatchQueue.main.async {
-            self.restoreCursor(for: file, forceKeyboard: true) // 切换时强制弹出键盘
-        }
     }
-    
-    // 唯一的恢复光标辅助函数（使用原生 UITextView 方法）
-    private func restoreCursor(for file: OpenedFile, forceKeyboard: Bool = false) {
-        let recentThreshold: TimeInterval = 10 * 60 // 10分钟
-        let isRecent = Date().timeIntervalSince(file.lastAccessTime) < recentThreshold
-        
-        // 直接操作原生 UITextView
-        if let tv = textViewRef {
-            let targetPos = isRecent ? file.cursorPosition : tv.text.count
-            // 防止越界
-            let safePos = min(targetPos, tv.text.count)
-            
-            let newRange = NSRange(location: safePos, length: 0)
-            tv.selectedRange = newRange
-            tv.scrollRangeToVisible(newRange) // 滚动到光标处
-            
-            if forceKeyboard {
-                tv.becomeFirstResponder()
-            }
-        }
-    }
+
     private func closeActiveFile() {
         guard let id = activeFileID else { return }
         debounceTask?.cancel()
@@ -235,7 +199,6 @@ struct ContentView: View {
                         Label("新建文件", systemImage: "doc.badge.plus")
                     }
                     
-                    // 新增：重命名
                     if activeFile != nil {
                         Button {
                             newFileName = activeFile?.url.lastPathComponent ?? ""
@@ -265,6 +228,20 @@ struct ContentView: View {
 
     private var contentWithLifecycle: some View {
         contentWithDialogs
+            .fileImporter(
+                isPresented: $showImporter,
+                allowedContentTypes: [.plainText, .text, UTType(filenameExtension: "md") ?? .plainText],
+                allowsMultipleSelection: false
+            ) { result in
+                switch result {
+                case .success(let urls):
+                    if let url = urls.first {
+                        openFile(at: url)
+                    }
+                case .failure(let error):
+                    print("Import failed: \(error)")
+                }
+            }
             .fileExporter(
                 isPresented: $showExporter,
                 document: TextDocument(content: ""),
@@ -296,10 +273,9 @@ struct ContentView: View {
             .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotos, maxSelectionCount: 5, matching: .images)
             .onChange(of: selectedPhotos) { _, newItems in
                 if !newItems.isEmpty {
-                    // 当前文件所在的目录
                     let baseURL = activeFile?.url.deletingLastPathComponent()
                     textViewRef?.insertImages(from: newItems, baseURL: baseURL)
-                    selectedPhotos = [] // 重置，方便下次选
+                    selectedPhotos = []
                 }
             }
             .onAppear {
@@ -308,30 +284,16 @@ struct ContentView: View {
                 activeFileID = loaded.activeID ?? loaded.files.first?.id
                 text = activeFile?.content ?? ""
                 
-                // 重置所有可能卡住的状态
                 showImporter = false
                 showExporter = false
                 showFileSwitcher = false
                 showTableAlert = false
                 showRenameAlert = false
                 showPhotoPicker = false
-                
-                if let active = activeFile {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        self.restoreCursor(for: active, forceKeyboard: false)
-                    }
-                }
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase != .active {
                     debounceTask?.cancel()
-                    
-                    if let index = openFiles.firstIndex(where: { $0.id == activeFileID }) {
-                        // 改成原生属性
-                        openFiles[index].cursorPosition = textViewRef?.selectedRange.location ?? 0
-                        openFiles[index].lastAccessTime = Date()
-                    }
-                    
                     flushCurrentFile()
                     Persistence.save(files: openFiles, activeID: activeFileID)
                 }
