@@ -8,6 +8,12 @@ struct OpenedFile: Identifiable, Codable, Equatable {
     var bookmark: Data
     var content: String
     var isDirty: Bool = false
+    /// 上次我们写盘（或读取磁盘）时记录的磁盘修改时间，用于检测外部修改。
+    var lastKnownModDate: Date? = nil
+    /// 光标在文本中的 UTF-16 offset，切换文件/退出时恢复用。
+    var cursorPosition: Int = 0
+    /// 最近一次切换到该文件的时间，用于"10 分钟内切回自动跳转并弹键盘"。
+    var lastAccessedAt: Date? = nil
 }
 
 struct TextDocument: FileDocument {

@@ -16,13 +16,13 @@ enum Persistence {
         let decoder = JSONDecoder()
         guard let data = UserDefaults.standard.data(forKey: filesKey),
               let storedFiles = try? decoder.decode([OpenedFile].self, from: data) else {
-            // 如果解析失败（比如旧版本数据格式不兼容），清除旧数据
             UserDefaults.standard.removeObject(forKey: filesKey)
             UserDefaults.standard.removeObject(forKey: activeKey)
             return ([], nil)
         }
 
-        let resolvedFiles = storedFiles.compactMap { file -> OpenedFile? in
+        // 不可达（解析失败 / 路径变更 / 文件不存在）的文件直接丢弃，不进列表。
+        let resolvedFiles: [OpenedFile] = storedFiles.compactMap { file -> OpenedFile? in
             var isStale = false
             guard let url = try? URL(
                 resolvingBookmarkData: file.bookmark,
@@ -32,16 +32,27 @@ enum Persistence {
             ), FileManager.default.fileExists(atPath: url.path) else {
                 return nil
             }
-
-            // 解析路径必须和存储路径一致，否则视为文件已被移动或删除
+            // 路径变更（被移动）视为不可达
             guard url.path == file.url.path else {
                 return nil
             }
-            
+
             var updatedFile = file
             updatedFile.url = url
             if isStale, let newBookmark = try? url.bookmarkData(options: .minimalBookmark) {
                 updatedFile.bookmark = newBookmark
+            }
+
+            // 外部修改检测：磁盘比上次已知新 → 以磁盘内容为准
+            let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+            let diskModDate = attrs?[.modificationDate] as? Date
+            if let disk = diskModDate {
+                if let stored = file.lastKnownModDate, disk > stored {
+                    if let diskContent = try? String(contentsOf: url, encoding: .utf8) {
+                        updatedFile.content = diskContent
+                    }
+                }
+                updatedFile.lastKnownModDate = disk
             }
             return updatedFile
         }
