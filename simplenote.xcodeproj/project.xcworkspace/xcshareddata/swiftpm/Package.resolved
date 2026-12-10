@@ -1,0 +1,33 @@
+{
+  "originHash" : "a8fbaaf2006ffaf22528c2a9be06fbff4dd1dadcd2ce4ea77a9ef17ee4e3bc15",
+  "pins" : [
+    {
+      "identity" : "markdown",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/haplollc/Markdown.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "4fe2968c0c9a981720c56768ecb3a9f80e5e96ed"
+      }
+    },
+    {
+      "identity" : "networkimage",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/gonzalezreal/NetworkImage",
+      "state" : {
+        "revision" : "2849f5323265386e200484b0d0f896e73c3411b9",
+        "version" : "6.0.1"
+      }
+    },
+    {
+      "identity" : "swift-cmark",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-cmark.git",
+      "state" : {
+        "revision" : "08ddb528923cc1a6527e02b7a1aee9e516ca749a",
+        "version" : "0.9.0"
+      }
+    }
+  ],
+  "version" : 3
+}
